@@ -1,0 +1,326 @@
+{
+  "info": {
+    "name": "Product API",
+    "description": "API de gestion des produits et calcul de facture panier",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "Produits",
+      "item": [
+        {
+          "name": "GET tous les produits",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/products",
+            "description": "Retourne le catalogue complet avec prix TTC calculé pour chaque produit"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Retourne au moins 10 produits', () => {",
+                  "    const body = pm.response.json();",
+                  "    pm.expect(body).to.be.an('array').with.lengthOf.at.least(10);",
+                  "});",
+                  "pm.test('Chaque produit a un priceTTC >= priceHT', () => {",
+                  "    pm.response.json().forEach(p => {",
+                  "        pm.expect(p.priceIncludingTax).to.be.at.least(p.priceExcludingTax);",
+                  "    });",
+                  "});",
+                  "pm.test('Chaque produit a les champs obligatoires', () => {",
+                  "    pm.response.json().forEach(p => {",
+                  "        pm.expect(p).to.have.all.keys('id','label','imported','productType','priceExcludingTax','priceIncludingTax');",
+                  "    });",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET produit par ID (trouvé)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/products/9",
+            "description": "Parfum Chanel No5 — OTHER, importé, 100.00 HT → 125.00 TTC"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('ID correct', () => pm.expect(pm.response.json().id).to.eql(9));",
+                  "pm.test('TTC calculé (TVA 20% + import 5%)', () => {",
+                  "    const p = pm.response.json();",
+                  "    pm.expect(p.priceIncludingTax).to.eql(125.00);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET produit par ID (FOOD importé)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/products/3",
+            "description": "Chocolat noir 70% — FOOD, importé, 3.50 HT → 3.70 TTC (import 5% uniquement)"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Pas de TVA sur FOOD importé (seulement taxe import)', () => {",
+                  "    const p = pm.response.json();",
+                  "    pm.expect(p.priceExcludingTax).to.eql(3.50);",
+                  "    pm.expect(p.priceIncludingTax).to.eql(3.70);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET produit par ID (BOOK)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/products/6",
+            "description": "Les fourmis — BOOK, non-importé, 9.00 HT → 9.90 TTC (TVA 10%)"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('TVA réduite 10% sur BOOK', () => {",
+                  "    const p = pm.response.json();",
+                  "    pm.expect(p.priceIncludingTax).to.eql(9.90);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET produit par ID (introuvable)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/products/9999",
+            "description": "ID inexistant → 404"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 404', () => pm.response.to.have.status(404));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Panier",
+      "item": [
+        {
+          "name": "POST panier — valide (mixte)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/basket",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    { \"productId\": 6, \"quantity\": 2 },\n    { \"productId\": 9, \"quantity\": 1 },\n    { \"productId\": 3, \"quantity\": 3 }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Livre x2 + Parfum x1 + Chocolat importé x3"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Facture contient 3 lignes', () => {",
+                  "    pm.expect(pm.response.json().items).to.have.lengthOf(3);",
+                  "});",
+                  "pm.test('totalTTC >= totalHT', () => {",
+                  "    const b = pm.response.json();",
+                  "    pm.expect(b.totalTTC).to.be.at.least(b.totalHT);",
+                  "});",
+                  "pm.test('totalTaxes = totalTTC - totalHT', () => {",
+                  "    const b = pm.response.json();",
+                  "    pm.expect(Math.round((b.totalTTC - b.totalHT) * 100) / 100).to.eql(b.totalTaxes);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST panier — FOOD non-importé (taxe zéro)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/basket",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    { \"productId\": 1, \"quantity\": 2 }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Pain complet x2 — FOOD non-importé, aucune taxe attendue"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Aucune taxe sur FOOD non-importé', () => {",
+                  "    const b = pm.response.json();",
+                  "    pm.expect(b.totalTaxes).to.eql(0);",
+                  "    pm.expect(b.totalHT).to.eql(b.totalTTC);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST panier — produit importé OTHER (TVA 20% + import 5%)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/basket",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    { \"productId\": 9, \"quantity\": 1 }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Parfum Chanel No5 — 100.00 HT → 125.00 TTC (TVA 20% + import 5%)"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('TVA 20% + import 5% appliqués', () => {",
+                  "    const b = pm.response.json();",
+                  "    pm.expect(b.totalHT).to.eql(100.00);",
+                  "    pm.expect(b.totalTTC).to.eql(125.00);",
+                  "    pm.expect(b.totalTaxes).to.eql(25.00);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST panier — MEDICINE importé (import 5% uniquement)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/basket",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    { \"productId\": 5, \"quantity\": 1 }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Ibuprofène importé — MEDICINE 4.00 HT → 4.20 TTC (import 5%, pas de TVA)"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Pas de TVA mais taxe import sur MEDICINE importé', () => {",
+                  "    const b = pm.response.json();",
+                  "    pm.expect(b.totalTaxes).to.be.above(0);",
+                  "    pm.expect(b.totalTTC).to.be.above(b.totalHT);",
+                  "});"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST panier — panier vide (400)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/basket",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": []\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "Panier sans articles → 400 Bad Request"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 400 si panier vide', () => pm.response.to.have.status(400));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST panier — produit inconnu (404)",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/api/basket",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [\n    { \"productId\": 9999, \"quantity\": 1 }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "description": "productId inexistant → 404 Not Found"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "pm.test('Status 404 si produit inconnu', () => pm.response.to.have.status(404));"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
